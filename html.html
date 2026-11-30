@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>3D Interactive Card Viewer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 24px 16px;
+      position: relative;
+      isolation: isolate;
+      background:
+        radial-gradient(ellipse at 50% 12%, rgba(255, 255, 255, 0.8), transparent 34%),
+        radial-gradient(ellipse at 15% 85%, rgba(255, 105, 180, 0.45), transparent 40%),
+        linear-gradient(145deg, #ffd6e9 0%, #f7a8d1 42%, #d979b0 100%);
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .confetti {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .confetti-piece {
+      position: absolute;
+      top: -12vh;
+      left: var(--left);
+      width: var(--size);
+      height: calc(var(--size) * 1.65);
+      border-radius: 2px;
+      background: var(--color);
+      opacity: 0.85;
+      animation: confetti-fall var(--duration) var(--delay) linear infinite;
+    }
+
+    @keyframes confetti-fall {
+      to {
+        transform: translate3d(var(--sway), 120vh, 0) rotate(760deg);
+      }
+    }
+
+    .scene {
+      width: min(80vw, 280px, 35vh);
+      aspect-ratio: 5 / 7;
+      perspective: 1200px;
+      cursor: grab;
+      flex: 0 1 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .scene:active {
+      cursor: grabbing;
+    }
+
+    .card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .card-face {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow: 0 25px 50px -12px rgba(104, 35, 83, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+    }
+
+    .card-shine {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      border-radius: 18px;
+      pointer-events: none;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      transform: translateZ(1px);
+      background:
+        linear-gradient(115deg, transparent 12%, rgba(255, 255, 255, 0.55) 28%, transparent 43%),
+        linear-gradient(135deg, rgba(255, 90, 190, 0.2), rgba(75, 235, 255, 0.22) 35%, rgba(255, 240, 120, 0.22) 58%, rgba(160, 100, 255, 0.24));
+      background-size: 220% 220%, 100% 100%;
+      mix-blend-mode: screen;
+      opacity: 0.6;
+      animation: holographic-shift 7s ease-in-out infinite alternate;
+    }
+
+    .card-shine-back {
+      transform: rotateY(180deg) translateZ(1px);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+      position: relative;
+      z-index: 1;
+    }
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      background: rgba(255, 255, 255, 0.38);
+      color: #7d285a;
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      border-radius: 50%;
+      font-size: 1.55rem;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(125, 40, 90, 0.18);
+      transition: transform 160ms ease, background-color 160ms ease;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.62);
+      transform: translateY(-2px);
+    }
+
+    button:active {
+      transform: scale(0.94);
+    }
+
+    button:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 3px;
+    }
+
+    @keyframes holographic-shift {
+      from {
+        background-position: 0% 50%, 50% 50%;
+      }
+      to {
+        background-position: 100% 50%, 50% 50%;
+      }
+    }
+
+    @media (max-height: 520px) {
+      body {
+        gap: 10px;
+        padding-block: 12px;
+      }
+
+      .scene {
+        width: min(52vw, 220px, 48vh);
+      }
+
+      button {
+        width: 46px;
+        height: 46px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card-shine {
+        animation: none;
+      }
+
+      .confetti-piece {
+        animation-name: confetti-fall-reduced;
+        animation-duration: calc(var(--duration) * 2);
+      }
+    }
+
+    @keyframes confetti-fall-reduced {
+      to {
+        transform: translate3d(0, 120vh, 0) rotate(90deg);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <div class="scene" id="scene">
+    <div class="card" id="card">
+      <img class="card-face card-front" src="front.png" alt="Front of the birthday card">
+      <img class="card-face card-back" src="back.png" alt="Back of the birthday card">
+      <div class="card-shine" aria-hidden="true"></div>
+      <div class="card-shine card-shine-back" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="flipBtn" type="button" aria-label="Flip card 180 degrees" title="Flip card 180 degrees">🔄</button>
+    <button id="resetBtn" type="button" aria-label="Reset card" title="Reset card">🏠</button>
+  </div>
+
+  <script>
+    const scene = document.getElementById('scene');
+    const card = document.getElementById('card');
+    const flipBtn = document.getElementById('flipBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const confetti = document.getElementById('confetti');
+
+    const confettiColors = ['#fff1a8', '#ffffff', '#b8f3ff', '#ffd0e8', '#c8ffcf', '#d8c4ff'];
+    for (let i = 0; i < 48; i += 1) {
+      const piece = document.createElement('span');
+      piece.className = 'confetti-piece';
+      piece.style.setProperty('--left', `${Math.random() * 100}%`);
+      piece.style.setProperty('--size', `${5 + Math.random() * 7}px`);
+      piece.style.setProperty('--color', confettiColors[i % confettiColors.length]);
+      piece.style.setProperty('--duration', `${5 + Math.random() * 8}s`);
+      piece.style.setProperty('--delay', `${-Math.random() * 13}s`);
+      piece.style.setProperty('--sway', `${Math.random() * 180 - 90}px`);
+      confetti.appendChild(piece);
+    }
+
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+
+    // Current rotation angles
+    let rotY = 0;
+    let rotX = 0;
+
+    // Smooth momentum targets
+    let targetRotY = 0;
+    let targetRotX = 0;
+
+    function updateTransform() {
+      // Linear interpolation (lerp) for silky smooth mobile & mouse feel
+      rotY += (targetRotY - rotY) * 0.15;
+      rotX += (targetRotX - rotX) * 0.15;
+
+      card.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+      requestAnimationFrame(updateTransform);
+    }
+    requestAnimationFrame(updateTransform);
+
+    // Unified Pointer Events (Handles Mouse, Touch, and Stylus automatically)
+    scene.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      scene.setPointerCapture(e.pointerId);
+    });
+
+    scene.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+      // Sensitivity multiplier
+      targetRotY += deltaX * 0.6;
+      // Clamp vertical tilt between -25deg and 25deg so it doesn't flip upside down
+      targetRotX = Math.max(-25, Math.min(25, targetRotX - deltaY * 0.3));
+
+      startX = e.clientX;
+      startY = e.clientY;
+    });
+
+    scene.addEventListener('pointerup', (e) => {
+      isDragging = false;
+      scene.releasePointerCapture(e.pointerId);
+      // Gently level out vertical tilt when released
+      targetRotX = 0;
+    });
+
+    // Support Mouse Wheel / Trackpad Scrolling to spin horizontally
+    window.addEventListener('wheel', (e) => {
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      targetRotY += delta * 0.25;
+    }, { passive: true });
+
+    // Button Controls
+    flipBtn.addEventListener('click', () => {
+      targetRotY += 180;
+    });
+
+    resetBtn.addEventListener('click', () => {
+      targetRotY = 0;
+      targetRotX = 0;
+    });
+  </script>
+</body>
+</html>
