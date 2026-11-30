@@ -256,11 +256,14 @@
     let startX = 0;
     let startY = 0;
     let activePointerId = null;
+    const activePointers = new Map();
     let pointerDownAt = 0;
     let pointerStartX = 0;
     let pointerStartY = 0;
     let pointerMoved = false;
     let controlsTimeout;
+    let pinchStartDistance = 0;
+    let pinchStartZoom = 1;
 
     function hideControls() {
       window.clearTimeout(controlsTimeout);
@@ -325,26 +328,59 @@
     // Smooth momentum targets
     let targetRotY = 0;
     let targetRotX = 0;
+    let zoom = 1;
+    let targetZoom = 1;
+
+    function clampZoom(value) {
+      return Math.max(0.65, Math.min(2.5, value));
+    }
+
+    function pointerDistance(first, second) {
+      return Math.hypot(second.x - first.x, second.y - first.y);
+    }
 
     function updateTransform() {
       // Linear interpolation (lerp) for silky smooth mobile & mouse feel
       rotY += (targetRotY - rotY) * 0.15;
       rotX += (targetRotX - rotX) * 0.15;
+      zoom += (targetZoom - zoom) * 0.15;
 
-      card.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+      card.style.transform = `scale(${zoom}) rotateX(${rotX}deg) rotateY(${rotY}deg)`;
       requestAnimationFrame(updateTransform);
     }
     requestAnimationFrame(updateTransform);
 
     // Unified Pointer Events (Handles Mouse, Touch, and Stylus automatically)
     scene.addEventListener('pointerdown', (e) => {
-      isDragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       scene.setPointerCapture(e.pointerId);
+
+      if (activePointers.size === 1) {
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+      } else if (activePointers.size === 2) {
+        isDragging = false;
+        const [first, second] = activePointers.values();
+        pinchStartDistance = pointerDistance(first, second);
+        pinchStartZoom = targetZoom;
+      }
     });
 
     scene.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        const [first, second] = activePointers.values();
+        const distance = pointerDistance(first, second);
+        if (pinchStartDistance > 0) {
+          targetZoom = clampZoom(pinchStartZoom * distance / pinchStartDistance);
+        }
+        return;
+      }
+
       if (!isDragging) return;
 
       const deltaX = e.clientX - startX;
@@ -359,18 +395,38 @@
       startY = e.clientY;
     });
 
-    scene.addEventListener('pointerup', (e) => {
-      isDragging = false;
-      scene.releasePointerCapture(e.pointerId);
-      // Gently level out vertical tilt when released
-      targetRotX = 0;
-    });
+    function endPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (scene.hasPointerCapture(e.pointerId)) {
+        scene.releasePointerCapture(e.pointerId);
+      }
 
-    // Support Mouse Wheel / Trackpad Scrolling to spin horizontally
+      isDragging = activePointers.size === 1;
+      if (isDragging) {
+        const remainingPointer = activePointers.values().next().value;
+        startX = remainingPointer.x;
+        startY = remainingPointer.y;
+      } else if (activePointers.size === 0) {
+        // Gently level out vertical tilt when released
+        targetRotX = 0;
+        pinchStartDistance = 0;
+      }
+    }
+
+    scene.addEventListener('pointerup', endPointer);
+    scene.addEventListener('pointercancel', endPointer);
+
+    // Wheel scrolling spins horizontally; Ctrl+wheel zooms.
     window.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        targetZoom = clampZoom(targetZoom * Math.exp(-e.deltaY * 0.002));
+        return;
+      }
+
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       targetRotY += delta * 0.25;
-    }, { passive: true });
+    }, { passive: false });
 
     // Button Controls
     flipBtn.addEventListener('click', () => {
@@ -380,6 +436,7 @@
     resetBtn.addEventListener('click', () => {
       targetRotY = 0;
       targetRotX = 0;
+      targetZoom = 1;
     });
   </script>
 </body>
